@@ -9,6 +9,7 @@ MASK32 = 0xFFFF_FFFF
 async def test_reset(dut):
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
     dut.reset.value = 1
+    dut.enable.value = 1
     dut.pc_next.value = 0xDEAD_BEEF  # should be ignored while reset is high
     await RisingEdge(dut.clk)
     await Timer(1, unit="ns")
@@ -19,6 +20,7 @@ async def test_reset(dut):
 async def test_sequential_update(dut):
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
     dut.reset.value = 1
+    dut.enable.value = 1
     dut.pc_next.value = 0
     await RisingEdge(dut.clk)
     dut.reset.value = 0
@@ -39,6 +41,7 @@ async def test_reset_mid_stream(dut):
     """Reset asserted after PC has already advanced should still snap back to 0."""
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
     dut.reset.value = 1
+    dut.enable.value = 1
     dut.pc_next.value = 0
     await RisingEdge(dut.clk)
     dut.reset.value = 0

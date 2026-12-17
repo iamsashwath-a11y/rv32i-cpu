@@ -53,6 +53,18 @@ EXPECTED_PROGRAM = [
     encode_j(8, 9, OPC_JAL),                             # jal  x9, 8
     encode_i(55, 0, 0b000, 10, OPC_OP_IMM),              # addi x10, x0, 55 (skipped)
     encode_i(66, 0, 0b000, 11, OPC_OP_IMM),              # addi x11, x0, 66
+    encode_i(7, 0, 0b000, 12, OPC_OP_IMM),               # addi x12, x0, 7
+    encode_i(0, 0, 0b010, 13, OPC_LOAD),                  # lw x13, 0(x0)
+    encode_r(0, 12, 13, 0, 14, OPC_OP),                  # add x14, x13, x12
+    encode_i(22, 0, 0, 19, OPC_OP_IMM),                   # addi x19, x0, 22
+    encode_b(8, 19, 14, 0, OPC_BRANCH),                   # beq x14, x19, 8
+    encode_i(111, 0, 0, 20, OPC_OP_IMM),                  # skipped by branch
+    encode_r(0, 12, 13, 0, 21, OPC_OP),                  # add x21, x13, x12
+    encode_i(3, 0, 0, 22, OPC_OP_IMM),                    # addi x22, x0, 3
+    encode_r(0, 22, 22, 0, 23, OPC_OP),                   # add x23, x22, x22
+    encode_s(4, 23, 0, 0b010, OPC_STORE),                 # sw x23, 4(x0)
+    encode_i(4, 0, 0b010, 24, OPC_LOAD),                  # lw x24, 4(x0)
+    encode_r(0, 22, 24, 0, 25, OPC_OP),                   # add x25, x24, x22
 ]
 NOP = 0x0000_0013
 
@@ -76,8 +88,8 @@ async def test_program_contents(dut):
 
 @cocotb.test()
 async def test_nop_fill(dut):
-    """Everything past the 4-instruction program should read back as NOP."""
-    for i in [14, 15, 50, 255]:
+    """Everything after the 26-instruction directed program should be NOP."""
+    for i in [26, 27, 50, 255]:
         got = await read(dut, i * 4)
         assert got == NOP, f"instr_mem[{i}]: expected NOP {NOP:#010x}, got {got:#010x}"
 

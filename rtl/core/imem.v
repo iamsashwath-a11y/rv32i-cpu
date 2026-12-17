@@ -61,5 +61,31 @@ module imem (
 
         // 0x34: addi x11, x0, 66   (jal target -- should execute)
         instr_mem[13] = 32'h04200593;
+
+        // Forwarding and load-use stall checks for the pipelined core.
+        // 0x38: addi x12, x0, 7
+        instr_mem[14] = 32'h00700613;
+        // 0x3C: lw x13, 0(x0)
+        instr_mem[15] = 32'h00002683;
+        // 0x40: add x14, x13, x12 (load-use stall, then forwarding)
+        instr_mem[16] = 32'h00c68733;
+        // 0x44: addi x19, x0, 22
+        instr_mem[17] = 32'h01600993;
+        // 0x48: beq x14, x19, 8 (must get the forwarded EX/WB values)
+        instr_mem[18] = 32'h01370463;
+        // 0x4C: addi x20, x0, 111 (must be flushed)
+        instr_mem[19] = 32'h06f00a13;
+        // 0x50: add x21, x13, x12 (branch target)
+        instr_mem[20] = 32'h00c68ab3;
+        // 0x54: addi x22, x0, 3
+        instr_mem[21] = 32'h00300b13;
+        // 0x58: add x23, x22, x22 (EX forwarding)
+        instr_mem[22] = 32'h016b0bb3;
+        // 0x5C: sw x23, 4(x0) (forward store payload)
+        instr_mem[23] = 32'h01702223;
+        // 0x60: lw x24, 4(x0)
+        instr_mem[24] = 32'h00402c03;
+        // 0x64: add x25, x24, x22 (load-use stall)
+        instr_mem[25] = 32'h016c0cb3;
     end
 endmodule

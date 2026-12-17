@@ -1,68 +1,80 @@
-# rv32i-cpu
+# RV32I CPU
 
-A tape-out-ready RV32I core, built incrementally (MIT 6.004 style: verify
-each small piece in isolation before composing), verified with cocotb,
-hardened through OpenLane targeting the Sky130 PDK.
+An incremental Verilog CPU project for learning RTL design and verification.
+The long-term goal is a 5-stage RV32I pipeline and Sky130 hardening with
+OpenLane. The current core has IF/ID, ID/EX, EX/MEM, and MEM/WB registers, plus
+EX forwarding, a load-use stall, and EX-stage branch/jump flushing. It has not
+been through full-core synthesis or physical design.
 
-Target microarchitecture: **5-stage pipeline** (IF / ID / EX / MEM / WB).
-A single-cycle behavioral reference is built first purely as a verification
-oracle — it is never the synthesis target.
+The current core program exercises `addi`, `add`, `sub`, `lw`, `sw`, `beq`, and
+`jal`. `lui` is recognized by the decoder, but the core does not yet write its
+immediate to the destination register.
 
-## Repo layout
+## Repository layout
 
 ```
-rtl/
-  core/        Non-pipelined building blocks: alu, regfile, imm_gen, decoder...
-  pipeline/    Pipeline registers, hazard/forwarding unit, top-level core
-tb/
-  unit/        One cocotb test per rtl/core block, in isolation
-  integration/ Full-core tests: golden-model comparison, hazard directed
-               tests, riscv-arch-test compliance harness
-sim/           Cocotb/Verilator Makefile
-openlane/      One config dir per hardened design (starts with `alu/` as
-               a flow smoke test, gains a `core/` dir once the pipeline is done)
-scripts/       Toolchain glue (elf->hex for test programs, waveform helpers)
-docs/          Design notes, ISA subset decisions, hazard analysis
-tools/         riscv-gnu-toolchain / riscv-arch-test checkouts (gitignored)
+rtl/core/     CPU datapath, memories, pipeline registers, and hazard units
+tb/unit/      Cocotb tests for individual modules
+tb/integration/ Cocotb test for the core's preloaded instruction program
+sim/          Cocotb/Icarus and Verilator Makefile
+openlane/alu/ ALU flow smoke-test configuration
 ```
 
 ## Status
 
-- [x] `alu.v` + `test_alu.py` — combinational ALU (add/sub/shifts/compares)
-- [x] `regfile.v` + `test_regfile.py` — 32 registers, x0 hardwiring, same-cycle write/read bypass
-- [x] `imm_gen.v` + `test_imm_gen.py` — I/S/B/U/J-type immediate extraction
-- [x] `decoder.v` + `test_decoder.py` — addi, add, sub, lw, sw, beq, lui, jal
-- [x] `pc.v` + `test_pc.py` — program counter, synchronous reset
-- [x] `imem.v` + `test_imem.py` — sim-only preloaded instruction memory (4-instruction test program)
-- [ ] Wire alu/regfile/imm_gen/decoder/pc/imem into a single-cycle core
-- [ ] Add data memory (loads/stores) + branch/jump datapath wiring
-- [ ] Verify single-cycle core thoroughly (golden-model + riscv-arch-test)
-- [ ] Insert pipeline registers incrementally (IF/ID, ID/EX, EX/MEM, MEM/WB)
-- [ ] Hazard handling: forwarding, load-use stall, branch flush
-- [ ] Synthesis-clean lint pass
-- [ ] OpenLane hardening: synth -> floorplan -> place -> CTS -> route
-- [ ] DRC/LVS sign-off, timing closure
+- [x] ALU, register file, immediate generator, decoder, PC, instruction memory,
+      and data memory; individual cocotb tests pass
+- [x] IF/ID, ID/EX, EX/MEM, and MEM/WB pipeline registers
+- [x] EX/MEM-to-EX and MEM/WB-to-EX forwarding, with youngest-result priority
+- [x] One-cycle load-use stall with PC and IF/ID hold and ID/EX bubble insertion
+- [x] EX-stage branch/jump redirect flushes younger IF/ID and ID/EX instructions
+- [x] Directed integration program checks ALU forwarding, load-use stalls,
+      forwarded store data and branch operands, taken/not-taken control flow,
+      `jal` return address, loads, and stores
+- [x] Seeded Python reference-model comparison across three generated programs
+      for the current seven-instruction core subset
+- [ ] Add or explicitly exclude `lui` from the supported core instruction set
+- [ ] Expand directed tests to cover more instruction combinations and edge cases
+- [ ] Run synthesis-clean lint and full-core synthesis
+- [ ] Run OpenLane on the full core; DRC/LVS and timing closure remain future work
 
-## Running the unit tests
+Verification covers unit tests, a directed integration program, and three
+seeded generated programs. The generated programs use only the current core
+subset, initialize registers and memory before use, and restrict control
+transfers to forward targets so each run terminates. This is useful randomized
+checking, not exhaustive testing or full RV32I compliance. `imem.v` uses an
+`initial` block and is intended for simulation; memory implementation and
+initialization need revision for a synthesizable full-core flow.
 
-Each module has its own cocotb test. From `sim/`:
+## Running tests
 
+Run commands from `sim/`. Clean `sim_build/` between top-level modules.
+
+```sh
+make SIM=icarus MODULE=test_if_id_reg TOPLEVEL=if_id_reg \
+  VERILOG_SOURCES=../rtl/core/if_id_reg.v
+
+make SIM=icarus MODULE=test_id_ex_reg TOPLEVEL=id_ex_reg \
+  VERILOG_SOURCES=../rtl/core/id_ex_reg.v
 ```
-make SIM=icarus MODULE=test_alu     TOPLEVEL=alu     VERILOG_SOURCES=../rtl/core/alu.v
-make SIM=icarus MODULE=test_regfile TOPLEVEL=regfile VERILOG_SOURCES=../rtl/core/regfile.v
-make SIM=icarus MODULE=test_imm_gen TOPLEVEL=imm_gen VERILOG_SOURCES=../rtl/core/imm_gen.v
-make SIM=icarus MODULE=test_decoder TOPLEVEL=decoder VERILOG_SOURCES=../rtl/core/decoder.v
+
+For the core integration test, compile the core and its dependencies:
+
+```sh
+make SIM=icarus MODULE=test_cpu_core TOPLEVEL=cpu_core \
+  VERILOG_SOURCES="../rtl/core/alu.v ../rtl/core/regfile.v ../rtl/core/imm_gen.v \
+../rtl/core/decoder.v ../rtl/core/pc.v ../rtl/core/imem.v ../rtl/core/dmem.v \
+../rtl/core/if_id_reg.v ../rtl/core/id_ex_reg.v ../rtl/core/ex_mem_reg.v \
+../rtl/core/mem_wb_reg.v ../rtl/core/forwarding_unit.v \
+../rtl/core/hazard_unit.v ../rtl/core/cpu_core.v"
 ```
 
-(Clean `sim/sim_build/` between runs of different top-level modules.)
-Drop `SIM=icarus` to default to Verilator once available in your environment.
+Use the same RTL source list with `MODULE=test_golden_model` to run the seeded
+reference-model comparison.
 
-## Design rules (kept from day one so nothing needs retrofitting for OpenLane)
+## RTL conventions
 
-- Single clock domain, single synchronous reset convention (kept consistent
-  once reset is introduced at the pipeline stage).
-- No latches: every combinational `always @(*)` block assigns every output
-  on every path.
-- No `initial` blocks in synthesizable RTL (simulation-only files are exempt
-  and live under `tb/`).
-- No multi-driven nets, no combinational loops.
+- One clock domain with synchronous reset.
+- Combinational blocks assign every output on every path; no inferred latches.
+- No multi-driven nets or combinational loops.
+- Simulation-only initialization stays out of synthesizable RTL.
